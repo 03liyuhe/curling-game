@@ -1,5 +1,11 @@
 # Curling Clash · 冰壶对决 (v2)
 
+![make.fun](https://make.fun/badge/best-curling-game-20261228-2125.svg)
+![rank](https://make.fun/badge/best-curling-game-20261228-2125/03liyuhe/curling-game/rank.svg)
+![reward](https://make.fun/badge/best-curling-game-20261228-2125/03liyuhe/curling-game/reward.svg)
+
+Entry for the make.fun bounty [Make the best curling game](https://make.fun/bounty/best-curling-game-20261228-2125).
+
 A single-file browser curling game. No libraries, no external assets — open `index.html` in any modern browser (phone or desktop) and play.
 
 单文件浏览器冰壶游戏，无外部库、无外部资源，用浏览器打开 `index.html` 即可游玩，手机和电脑都适配。
