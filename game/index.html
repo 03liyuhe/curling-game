@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Curling Clash · 冰壶对决</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="topbar">
+  <div id="brand">
+    <span id="logo" aria-hidden="true">🥌</span>
+    <div>
+      <h1>Curling Clash <span class="zh">冰壶对决</span></h1>
+      <p id="tagline">Drag to throw · spin to curl · sweep to stretch</p>
+    </div>
+  </div>
+  <nav id="modes">
+    <button id="btn-quick" class="chip active">Quick match</button>
+    <button id="btn-full" class="chip">Full match</button>
+    <button id="btn-lang" class="chip">中文</button>
+    <button id="btn-mute" class="chip">Sound: 🔊</button>
+  </nav>
+</header>
+
+<main>
+  <canvas id="game" width="1180" height="720" aria-label="Curling sheet"></canvas>
+
+  <section id="controls" aria-label="Throw controls">
+    <div class="control-group">
+      <span class="control-label">Spin 旋转</span>
+      <button id="btn-spin-left" class="chip">↺ A</button>
+      <button id="btn-spin-straight" class="chip">↑ S</button>
+      <button id="btn-spin-right" class="chip">↻ D</button>
+    </div>
+    <button id="btn-sweep">🧹 Sweep 刷冰 (hold / SPACE)</button>
+    <p id="howto">
+      Drag back from the yellow stone and release to throw. Green weight is a
+      draw, red is a takeout. Spin bends the stone late, sweeping stretches
+      it farther and straighter. Closest stone scores — the hammer throws last.
+    </p>
+  </section>
+
+  <section id="challenges" aria-label="Challenges">
+    <h2>Challenges 挑战关卡</h2>
+    <div id="challenge-list"></div>
+  </section>
+</main>
+
+<footer>
+  <p>Curling Clash — an original browser curling game. No downloads, no network, just ice.</p>
+</footer>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

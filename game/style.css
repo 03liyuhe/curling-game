@@ -1,0 +1,120 @@
+/* Curling Clash page chrome: deep rink blue, ice white, one gold accent. */
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: linear-gradient(180deg, #0d2033 0%, #12314d 55%, #0d2033 100%);
+  color: #eaf3fa;
+  min-height: 100vh;
+}
+
+#topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 1220px;
+  margin: 0 auto;
+  padding: 16px 20px 8px;
+}
+
+#brand { display: flex; align-items: center; gap: 14px; }
+#logo { font-size: 42px; line-height: 1; }
+#brand h1 { margin: 0; font-size: 28px; letter-spacing: 0.4px; }
+#brand h1 .zh { color: #f5b921; font-size: 22px; }
+#tagline { margin: 2px 0 0; color: #a9c8e0; font-size: 14px; }
+
+#modes { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.chip {
+  appearance: none;
+  border: 1.5px solid #3d6a92;
+  background: #16334f;
+  color: #eaf3fa;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+.chip:hover { background: #1e4468; border-color: #f5b921; }
+.chip:active { transform: scale(0.97); }
+.chip.active { background: #f5b921; border-color: #f5b921; color: #12283d; }
+
+main {
+  max-width: 1220px;
+  margin: 0 auto;
+  padding: 8px 20px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#game {
+  width: min(1180px, 96vw);
+  height: auto;
+  border-radius: 14px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5), 0 0 0 2px #2c587e;
+  touch-action: none;
+  cursor: crosshair;
+  background: #0d2033;
+}
+
+#controls {
+  width: min(1180px, 96vw);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.control-group { display: flex; align-items: center; gap: 8px; }
+.control-label { color: #a9c8e0; font-weight: 600; font-size: 14px; }
+
+#btn-sweep {
+  appearance: none;
+  border: none;
+  border-radius: 12px;
+  padding: 12px 22px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #12283d;
+  background: linear-gradient(180deg, #ffd34d, #f5b921);
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(245, 185, 33, 0.35);
+  user-select: none;
+  -webkit-user-select: none;
+}
+#btn-sweep:active { transform: translateY(2px); box-shadow: 0 3px 10px rgba(245, 185, 33, 0.35); }
+
+#howto {
+  flex: 1 1 320px;
+  margin: 0;
+  color: #b9d2e6;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+#challenges { width: min(1180px, 96vw); margin-top: 18px; }
+#challenges h2 { font-size: 18px; margin: 0 0 10px; color: #f5b921; }
+#challenge-list { display: flex; flex-wrap: wrap; gap: 8px; }
+
+footer {
+  max-width: 1220px;
+  margin: 0 auto;
+  padding: 20px;
+  color: #7fa5c4;
+  font-size: 13px;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  #brand h1 { font-size: 22px; }
+  #logo { font-size: 32px; }
+  #howto { flex-basis: 100%; }
+}
