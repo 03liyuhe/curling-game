@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Curling Clash · 冰壶对决</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: linear-gradient(160deg, #0b2a4a 0%, #123c63 55%, #0a2238 100%);
+    color: #eaf4ff; display: flex; flex-direction: column; align-items: center;
+    min-height: 100%; padding: 10px; gap: 8px; overflow-x: hidden;
+  }
+  header { text-align: center; }
+  h1 { font-size: clamp(20px, 4vw, 30px); letter-spacing: 1px; }
+  h1 .sub { color: #9fd0ff; font-size: .62em; font-weight: 600; }
+  #hud { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; align-items: center;
+    font-size: 14px; max-width: 96vw; }
+  .pill { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.25);
+    border-radius: 999px; padding: 5px 12px; white-space: nowrap; }
+  .pill b { font-size: 16px; }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: -1px; margin-right: 5px; }
+  .dot.you { background: #ffd23f; box-shadow: inset 0 0 0 2px #b8860b; }
+  .dot.ai  { background: #ff5252; box-shadow: inset 0 0 0 2px #8e1414; }
+  #wrap { position: relative; line-height: 0; }
+  canvas { border-radius: 14px; box-shadow: 0 14px 44px rgba(0,0,0,.5), inset 0 0 0 2px rgba(255,255,255,.35);
+    touch-action: none; cursor: grab; background: #dceefb; }
+  canvas:active { cursor: grabbing; }
+  #msg { min-height: 24px; text-align: center; font-size: clamp(14px, 2.6vw, 17px);
+    font-weight: 600; color: #ffe9a8; padding: 0 8px; }
+  #controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 96vw; }
+  button, select { font: inherit; font-size: 14px; font-weight: 600; color: #eaf4ff;
+    background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.35);
+    border-radius: 10px; padding: 8px 14px; cursor: pointer; }
+  button:hover, select:hover { background: rgba(255,255,255,.22); }
+  button.active { background: #1e88e5; border-color: #90caf9; }
+  select option { color: #123; }
+  #spinWrap { display: flex; align-items: center; gap: 6px; }
+  #spinBar { width: 90px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.15); position: relative; }
+  #spinDot { position: absolute; top: -3px; width: 16px; height: 16px; border-radius: 50%;
+             background: #ffd23f; border: 2px solid #8a6400; left: 37px; }
+  #help { font-size: 13px; color: #b9d9f5; text-align: center; max-width: 640px; line-height: 1.55; padding: 0 6px 8px; }
+  /* power bar with sweet-spot zones: green = draw weight, yellow = firm, red = takeout */
+  #powerWrap { position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+               width: 16px; height: 46%; border-radius: 8px; overflow: hidden; display: none;
+               border: 1px solid rgba(255,255,255,.6);
+               background: linear-gradient(to top, rgba(55,214,122,.55) 0 42%, rgba(255,210,63,.55) 42% 68%, rgba(255,82,82,.55) 68% 100%); }
+  #powerFill { position: absolute; bottom: 0; left: 0; right: 0; height: 0%;
+               background: rgba(255,255,255,.75); border-top: 3px solid #fff; }
+</style>
+</head>
+<body>
+<header><h1>🥌 Curling Clash <span class="sub">冰壶对决</span></h1></header>
+
+<div id="hud">
+  <span class="pill"><span class="dot you"></span><span data-i18n="you">You</span> <b id="scoreYou">0</b> <span id="hammerYou"></span></span>
+  <span class="pill"><span class="dot ai"></span>AI <b id="scoreAi">0</b> <span id="hammerAi"></span></span>
+  <span class="pill" id="endPill"></span>
+  <span class="pill" id="stonesPill"></span>
+  <span class="pill" id="starsPill">⭐ 0/30</span>
+</div>
+
+<div id="wrap">
+  <canvas id="game" width="420" height="760" aria-label="Curling rink 冰壶冰道"></canvas>
+  <div id="powerWrap"><div id="powerFill"></div></div>
+</div>
+
+<div id="msg" role="status"></div>
+
+<div id="controls">
+  <button id="btnMatch" class="active"></button>
+  <button id="btnChallenge"></button>
+  <select id="selDiff" aria-label="Difficulty 难度">
+    <option value="easy">Easy 简单</option>
+    <option value="medium" selected>Medium 中等</option>
+    <option value="hard">Hard 困难</option>
+  </select>
+  <select id="selLength" aria-label="Match length 对局长度">
+    <option value="quick" selected>Quick 快速</option>
+    <option value="full">Full 完整</option>
+  </select>
+  <span id="spinWrap">
+    <button id="spinL" aria-label="Spin left 左旋">↺</button>
+    <span id="spinBar"><span id="spinDot"></span></span>
+    <button id="spinR" aria-label="Spin right 右旋">↻</button>
+  </span>
+  <button id="btnSweep"></button>
+  <button id="btnRestart"></button>
+  <button id="btnMute" aria-label="Mute 静音">🔊</button>
+  <button id="btnLang">中文</button>
+</div>
+
+<div id="help"></div>
+
+<script>
+"use strict";
+/* ================= Pure logic (also loadable in Node for tests) ================= */
+var RINK = { W: 420, H: 760, houseX: 210, houseY: 158, houseR: 96,
+             stoneR: 16, startX: 210, startY: 648,
+             hogY: 336,          // thrown stone must cross this line (or touch a stone)
+             backY: 26 };        // fully past this line = out
+var PHYS = { friction: 62,           // px/s^2 deceleration on ice
+             sweepFrictionMul: 0.85, // real sweeping cuts friction ~10-15%
+             curl: 15,               // lateral accel at full spin, low speed
+             sweepCurlMul: 0.50,     // calibrated: net curl reduction ~25% (swept stone also travels farther)
+             restitution: 0.85,      // granite on granite: struck stone takes the energy
+             stopSpeed: 4,
+             maxPower: 620,
+             step: 1 / 120 };        // fixed physics timestep (s)
+
+function makeStone(x, y, team) {
+  return { x: x, y: y, vx: 0, vy: 0, spin: 0, team: team, thrown: false, out: false, rot: 0, fade: 1 };
+}
+function speedOf(s) { return Math.hypot(s.vx, s.vy); }
+function distToHouse(s) { return Math.hypot(s.x - RINK.houseX, s.y - RINK.houseY); }
+function inHouse(s) { return !s.out && distToHouse(s) <= RINK.houseR + RINK.stoneR; }
+function cloneStone(s) { var c = makeStone(s.x, s.y, s.team);
+  c.vx = s.vx; c.vy = s.vy; c.spin = s.spin; c.thrown = s.thrown; c.out = s.out; return c; }
+
+/* Spin saturates: direction matters more than amount (real curling).
+   Half spin already gives ~73% of full curl. */
+function effSpin(spin) {
+  var a = Math.min(1, Math.abs(spin));
+  return Math.sign(spin) * (1 - Math.exp(-2 * a)) / (1 - Math.exp(-2));
+}
+/* Sweeping only bites at draw weight; a fast takeout stone can't be swept. 0..1 */
+function sweepGate(sp) {
+  if (sp >= 430) return 0;
+  if (sp <= 170) return 1;
+  return (430 - sp) / 260;
+}
+
+/* Advance one stone by dt. Clockwise spin curls right, counter-clockwise left,
+   and most of the bend happens late as the stone slows. */
+function stepStone(s, dt, sweeping) {
+  var sp = speedOf(s);
+  if (sp <= 0 || s.out) return;
+  var ux = s.vx / sp, uy = s.vy / sp;
+  var gate = sweeping ? sweepGate(sp) : 0;
+  var curlMul = 1 - (1 - PHYS.sweepCurlMul) * gate;
+  var lateBend = Math.min(1, 150 / Math.max(sp, 1));      // bend grows as it slows
+  var curlAmt = PHYS.curl * effSpin(s.spin) * lateBend * curlMul;
+  s.vx += -uy * curlAmt * dt;
+  s.vy +=  ux * curlAmt * dt;
+  var fricMul = 1 - (1 - PHYS.sweepFrictionMul) * gate;
+  var dec = PHYS.friction * fricMul * dt;
+  sp = speedOf(s);
+  if (sp <= dec || sp < PHYS.stopSpeed) { s.vx = 0; s.vy = 0; }
+  else { var k = (sp - dec) / sp; s.vx *= k; s.vy *= k; }
+  s.x += s.vx * dt;
+  s.y += s.vy * dt;
+  s.rot += (s.spin * 1.6 + 0.25) * dt * Math.min(1, sp / 120);
+  // Out of play: touching a side line, or fully past the back line. No bounce.
+  if (s.x < RINK.stoneR || s.x > RINK.W - RINK.stoneR ||
+      s.y + RINK.stoneR < RINK.backY || s.y > RINK.H - 4) {
+    s.out = true; s.vx = 0; s.vy = 0;
+  }
+}
+
+/* Hog-line rule: a thrown stone that stops short of the hog line without
+   touching any stone in play is removed. Returns true if removed. */
+function applyHogRule(stone, touched) {
+  if (!stone.out && !touched && stone.y > RINK.hogY) {
+    stone.out = true; stone.vx = 0; stone.vy = 0; return true;
+  }
+  return false;
+}
+
+/* Collision between equal-mass stones. Returns impact speed. */
+function collide(a, b) {
+  if (a.out || b.out) return 0;
+  var dx = b.x - a.x, dy = b.y - a.y;
+  var d = Math.hypot(dx, dy), min = RINK.stoneR * 2;
+  if (d === 0 || d >= min) return 0;
+  var nx = dx / d, ny = dy / d;
+  var overlap = (min - d) / 2;
+  a.x -= nx * overlap; a.y -= ny * overlap;
+  b.x += nx * overlap; b.y += ny * overlap;
+  var rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+  if (rel >= 0) return 0;
+  var j = -(1 + PHYS.restitution) * rel / 2;
+  a.vx -= j * nx; a.vy -= j * ny;
+  b.vx += j * nx; b.vy += j * ny;
+  b.spin = Math.max(-1, Math.min(1, b.spin + a.spin * 0.35 + (nx * a.vy - ny * a.vx) * 0.001));
+  return -rel;
+}
+
+/* Simplified scoring: only stones in the house count; closest team scores
+   one per stone closer than the opponent's best. */
+function scoreEnd(stones) {
+  var best = { you: Infinity, ai: Infinity };
+  stones.forEach(function (s) { if (inHouse(s)) best[s.team] = Math.min(best[s.team], distToHouse(s)); });
+  if (best.you === Infinity && best.ai === Infinity) return { you: 0, ai: 0, winner: null };
+  var winner = best.you < best.ai ? "you" : "ai";
+  var loserBest = winner === "you" ? best.ai : best.you, pts = 0;
+  stones.forEach(function (s) {
+    if (s.team === winner && inHouse(s) && distToHouse(s) < loserBest) pts++;
+  });
+  var out = { you: 0, ai: 0, winner: winner }; out[winner] = pts; return out;
+}
+/* Stones currently counting (for highlight). */
+function countingStones(stones) {
+  var sc = scoreEnd(stones);
+  if (!sc.winner) return [];
+  var loserBest = Infinity;
+  stones.forEach(function (s) {
+    if (s.team !== sc.winner && inHouse(s)) loserBest = Math.min(loserBest, distToHouse(s));
+  });
+  return stones.filter(function (s) {
+    return s.team === sc.winner && inHouse(s) && distToHouse(s) < loserBest;
+  });
+}
+function speedToReach(targetY) {
+  return Math.sqrt(2 * PHYS.friction * Math.max(0, RINK.startY - targetY));
+}
+
+/* ---- AI: candidate shots are actually simulated, then scored ---- */
+function simulateShot(stones, angle, power, spin) {
+  var sim = stones.filter(function (s) { return s.thrown && !s.out; }).map(cloneStone);
+  var thrown = makeStone(RINK.startX, RINK.startY, "ai");
+  thrown.vx = Math.sin(angle) * power; thrown.vy = -Math.cos(angle) * power;
+  thrown.spin = spin; thrown.thrown = true;
+  sim.push(thrown);
+  var touched = false, h = 1 / 60;
+  for (var t = 0; t < 540; t++) {
+    var moving = false;
+    sim.forEach(function (s) { if (speedOf(s) > 0) { moving = true; stepStone(s, h, false); } });
+    for (var i = 0; i < sim.length; i++)
+      for (var j = i + 1; j < sim.length; j++) {
+        var imp = collide(sim[i], sim[j]);
+        if (imp > 0 && (sim[i] === thrown || sim[j] === thrown)) touched = true;
+      }
+    if (!moving) break;
+  }
+  applyHogRule(thrown, touched);
+  return sim;
+}
+function evaluateForAI(stones) {
+  var sc = scoreEnd(stones);
+  var value = (sc.ai - sc.you) * 100;
+  var bestAi = Infinity, bestYou = Infinity;
+  stones.forEach(function (s) {
+    if (s.out) return;
+    if (s.team === "ai") bestAi = Math.min(bestAi, distToHouse(s));
+    else bestYou = Math.min(bestYou, distToHouse(s));
+    // guard value: own stone in front of the house shields counting stones
+    if (s.team === "ai" && s.y > RINK.houseY + 40 && s.y < RINK.hogY &&
+        Math.abs(s.x - RINK.houseX) < 56) value += 16;
+    if (s.team === "you" && s.y > RINK.houseY + 40 && s.y < RINK.hogY &&
+        Math.abs(s.x - RINK.houseX) < 56) value -= 10;
+  });
+  if (bestAi !== Infinity) value += Math.max(0, 130 - bestAi) * 0.55;
+  if (bestYou !== Infinity) value -= Math.max(0, 130 - bestYou) * 0.55;
+  return value;
+}
+function aiChooseShot(stones, difficulty, rng, opts) {
+  rng = rng || Math.random; opts = opts || {};
+  var err = difficulty === "easy" ? 1 : difficulty === "hard" ? 0.22 : 0.5;
+  var candidates = [];
+  function add(kind, tx, ty, power, spin) {
+    candidates.push({ kind: kind, power: Math.min(power, PHYS.maxPower), spin: spin,
+      angle: Math.atan2(tx - RINK.startX, RINK.startY - ty) });
+  }
+  // draws (angle offsets let simulation pick the curl compensation)
+  [-42, -20, 0, 20, 42].forEach(function (ox) {
+    [-26, 4, 34].forEach(function (oy) {
+      [-0.5, 0, 0.5].forEach(function (sp) {
+        var tx = RINK.houseX + ox, ty = RINK.houseY + oy;
+        var base = Math.atan2(tx - RINK.startX, RINK.startY - ty);
+        [-0.035, 0, 0.035].forEach(function (off) {
+          candidates.push({ kind: "draw", angle: base + off,
+            power: speedToReach(ty) * 1.015, spin: sp });
+        });
+      });
+    });
+  });
+  // guards in front of the house
+  [-34, 0, 34].forEach(function (ox) {
+    [-0.35, 0.35].forEach(function (sp) {
+      add("guard", RINK.houseX + ox, RINK.houseY + 118, speedToReach(RINK.houseY + 118) * 1.01, sp);
+    });
+  });
+  // takeouts & freezes on opponent stones near/in the house
+  stones.filter(function (s) { return s.team === "you" && !s.out && distToHouse(s) < 150; })
+    .forEach(function (t) {
+      [1.35, 1.6].forEach(function (mul) {
+        add("takeout", t.x, t.y, speedToReach(t.y) * mul + 50, 0);
+      });
+      add("freeze", t.x, t.y + RINK.stoneR * 2 + 2, speedToReach(t.y + 34) * 1.02, 0);
+    });
+  var best = null, bestVal = -Infinity;
+  candidates.forEach(function (c) {
+    var v = evaluateForAI(simulateShot(stones, c.angle, c.power, c.spin));
+    // small preference for guards when protecting a lead / without hammer
+    if (c.kind === "guard" && (opts.protect || !opts.hammer)) v += 7;
+    v += rng() * 2.5; // tie-break variety
+    if (v > bestVal) { bestVal = v; best = c; }
+  });
+  best.angle += (rng() - 0.5) * 0.05 * err;
+  best.power = Math.min(PHYS.maxPower, best.power * (1 + (rng() - 0.5) * 0.14 * err));
+  return best;
+}
+
+/* 10 challenge layouts */
+var CHALLENGES = [
+  { name: ["First Draw", "初试身手"], goal: "closest",
+    desc: ["Stop your stone in the house.", "把壶停进圆心区。"], stones: [] },
+  { name: ["Button!", "正中圆心"], goal: "button",
+    desc: ["Stop within the red centre circle.", "停进红色中心圈。"], stones: [] },
+  { name: ["Take It Out", "击出对手"], goal: "knockout",
+    desc: ["Knock the red stone out of the house.", "把红壶撞出圆心区。"], stones: [["ai", 210, 150]] },
+  { name: ["Closer Than Red", "比红壶更近"], goal: "closest",
+    desc: ["Finish closer to the centre than red.", "停得比红壶更靠近圆心。"], stones: [["ai", 238, 176]] },
+  { name: ["Double Trouble", "双壶压阵"], goal: "closest",
+    desc: ["Two reds guard the house. Beat both.", "两只红壶守着圆心，胜过它们。"],
+    stones: [["ai", 186, 140], ["ai", 234, 168]] },
+  { name: ["The Guard", "绕过守卫"], goal: "closest",
+    desc: ["Curl around the guard stone.", "用旋转绕过前面的守卫壶。"],
+    stones: [["ai", 210, 268], ["ai", 222, 146]] },
+  { name: ["Score Two", "一壶两分"], goal: "score2",
+    desc: ["You already hold one. Add a second counting stone.", "你已占一分，再添一只计分壶。"],
+    stones: [["you", 196, 138], ["ai", 252, 196]] },
+  { name: ["Heavy Takeout", "重炮清场"], goal: "knockout",
+    desc: ["Red sits on the button. Remove it.", "红壶压着圆心，把它清掉。"],
+    stones: [["ai", 210, 158], ["ai", 262, 120]] },
+  { name: ["Freeze", "贴壶停位"], goal: "freeze",
+    desc: ["Stop touching the red stone, inside the house.", "贴着红壶停下，且留在圆心区内。"],
+    stones: [["ai", 210, 150]] },
+  { name: ["Last Stone Wins", "最后一壶定胜负"], goal: "score2",
+    desc: ["Final stone: outscore red by two.", "最后一壶：净胜红方两分。"],
+    stones: [["you", 182, 128], ["ai", 226, 172], ["ai", 168, 196]] }
+];
+function challengePassed(ch, stones) {
+  var mine = stones.filter(function (s) { return s.team === "you" && !s.out; });
+  var reds = stones.filter(function (s) { return s.team === "ai" && !s.out; });
+  if (!mine.length) return false;
+  var myBest = Math.min.apply(null, mine.map(distToHouse));
+  if (ch.goal === "button") return myBest <= 34;
+  if (ch.goal === "knockout") return reds.every(function (s) { return !inHouse(s); }) && mine.some(inHouse);
+  if (ch.goal === "freeze") return reds.some(function (r) {
+    return mine.some(function (m) {
+      return inHouse(m) && Math.hypot(m.x - r.x, m.y - r.y) <= RINK.stoneR * 2 + 7;
+    });
+  });
+  if (ch.goal === "score2") return scoreEnd(stones).you >= 2;
+  var redBest = reds.length ? Math.min.apply(null, reds.map(distToHouse)) : Infinity;
+  return myBest <= RINK.houseR && myBest < redBest;
+}
+/* 1-3 stars for a cleared challenge, by how well it was cleared. */
+function challengeStars(ch, stones) {
+  if (!challengePassed(ch, stones)) return 0;
+  var mine = stones.filter(function (s) { return s.team === "you" && !s.out; });
+  var myBest = Math.min.apply(null, mine.map(distToHouse));
+  if (ch.goal === "score2" && scoreEnd(stones).you >= 3) return 3;
+  if (myBest <= 26) return 3;
+  if (myBest <= 58) return 2;
+  return 1;
+}
+
+var CurlingLogic = { RINK: RINK, PHYS: PHYS, makeStone: makeStone, stepStone: stepStone,
+  collide: collide, scoreEnd: scoreEnd, countingStones: countingStones,
+  speedToReach: speedToReach, aiChooseShot: aiChooseShot, simulateShot: simulateShot,
+  evaluateForAI: evaluateForAI, applyHogRule: applyHogRule, effSpin: effSpin,
+  sweepGate: sweepGate, CHALLENGES: CHALLENGES, challengePassed: challengePassed,
+  challengeStars: challengeStars, distToHouse: distToHouse, inHouse: inHouse, speedOf: speedOf };
+if (typeof module !== "undefined" && module.exports) module.exports = CurlingLogic;
+if (typeof window !== "undefined") window.CurlingLogic = CurlingLogic;
+
+/* ================= Browser game ================= */
+if (typeof document !== "undefined") (function () {
+  var canvas = document.getElementById("game"), ctx = canvas.getContext("2d");
+  var $ = function (id) { return document.getElementById(id); };
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem("curling-" + k);
+      return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem("curling-" + k, JSON.stringify(v)); } catch (e) {} }
+  };
+  var lang = store.get("lang", "en");
+  var muted = store.get("muted", false);
+  var stars = store.get("stars", []);           // per-challenge 0..3
+  var tutorialStep = store.get("tutorial", 0);  // 0 drag, 1 spin, 2 sweep, 3 done
+
+  var T = {
+    en: { you: "You", match: "Match", challengeBtn: "Challenges", sweep: "🧹 Sweep",
+      restart: "Restart", end: function (e, n) { return "End " + e + "/" + n; },
+      teach: ["👆 Drag back from the yellow stone, release to throw!",
+              "↺ ↻ Add spin before throwing — the stone will curl!",
+              "🧹 Sweep while it slides: wiggle side to side, or hold Space!"],
+      yourTurn: "Your throw!", aiTurn: "AI is thinking…", lastStone: "⭐ Last stone of the end!",
+      tooShort: "Too light — didn't cross the hog line, stone removed.",
+      out: "Out of play!", dist: function (d) { return "Stopped " + d + " from the centre"; },
+      heavy: "a touch heavy", light: "a touch light", perfect: "right on the button!",
+      leading: function (who, n) { return who === "you" ? "You hold " + n : who === "ai" ? "AI holds " + n : "Nobody counting yet"; },
+      endScore: function (y, a) { return "End scored: You +" + y + " · AI +" + a; },
+      win: "🏆 You win the match!", lose: "AI wins the match. Rematch?", draw: "A draw!",
+      challenge: function (i, n) { return "Challenge " + i + "/10 · " + n; },
+      passed: function (s) { return "✅ Complete! " + "⭐".repeat(s); },
+      failed: "❌ Not quite — try again!", allDone: "🎉 All 10 challenges cleared!",
+      help: "Drag to aim, release to throw. Spin curls the stone; sweeping (wiggle / Space / button) " +
+            "carries it farther and straighter. Closest to the centre scores. 🔨 = last-stone advantage." },
+    zh: { you: "你", match: "对局", challengeBtn: "挑战", sweep: "🧹 刷冰",
+      restart: "重开", end: function (e, n) { return "第" + e + "局 / 共" + n + "局"; },
+      teach: ["👆 按住黄色冰壶往后拉，松手投出！",
+              "↺ ↻ 投壶前加旋转，冰壶会走弧线！",
+              "🧹 滑行时刷冰：快速左右晃动，或按住空格！"],
+      yourTurn: "轮到你投壶！", aiTurn: "AI 思考中…", lastStone: "⭐ 本局最后一壶！",
+      tooShort: "太轻了——没过 hog 线，壶被移除。",
+      out: "出界了！", dist: function (d) { return "停在距圆心 " + d + " 处"; },
+      heavy: "稍重了一点", light: "稍轻了一点", perfect: "正中圆心！",
+      leading: function (who, n) { return who === "you" ? "你暂时占 " + n + " 分" : who === "ai" ? "AI 暂时占 " + n + " 分" : "暂时无人计分"; },
+      endScore: function (y, a) { return "本局得分：你 +" + y + " · AI +" + a; },
+      win: "🏆 你赢了整场比赛！", lose: "AI 赢了。再来一盘？", draw: "平局！",
+      challenge: function (i, n) { return "挑战 " + i + "/10 · " + n; },
+      passed: function (s) { return "✅ 挑战完成！" + "⭐".repeat(s); },
+      failed: "❌ 差一点，再试一次！", allDone: "🎉 10 个挑战全部通关！",
+      help: "拖动瞄准，松手投壶。旋转让壶走弧线；刷冰（晃动/空格/按钮）让壶滑更远、更直。" +
+            "离圆心最近的一方得分。🔨 表示最后一投优势。" }
+  };
+
+  var mode = "match", difficulty = store.get("diff", "medium");
+  var matchLength = store.get("length", "quick");      // quick: 2 ends x3, full: 4 ends x4
+  function endsTotal() { return matchLength === "full" ? 4 : 2; }
+  function stonesPerEnd() { return matchLength === "full" ? 4 : 3; }
+  var stones = [], endNum = 1, score = { you: 0, ai: 0 }, hammer = "you";
+  var throwIndex = 0, challengeIdx = 0;
+  var phase = "aim"; // aim | sliding | aiWait | endPause | over
+  var spin = 0, aim = null, sweeping = false, sweepEnergy = 0;
+  var lastPointerX = null, lastSweepDir = 0, particles = [], shake = 0;
+  var touchedThisThrow = false, lastThrowInfo = "";
+  var generation = 0, pendingTimer = null;
+  function schedule(fn, ms) {
+    clearTimeout(pendingTimer);
+    var gen = generation;
+    pendingTimer = setTimeout(function () { if (gen === generation) fn(); }, ms);
+  }
+  function cancelPending() { generation++; clearTimeout(pendingTimer); pendingTimer = null; }
+
+  /* ---- audio: synthesized, mutable ---- */
+  var AC = null, frictionGain = null, masterGain = null;
+  function audio() {
+    if (AC) { if (AC.state === "suspended") AC.resume(); return AC; }
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      masterGain = AC.createGain(); masterGain.gain.value = muted ? 0 : 1;
+      masterGain.connect(AC.destination);
+      var len = AC.sampleRate * 1.5, buf = AC.createBuffer(1, len, AC.sampleRate);
+      var d = buf.getChannelData(0), last = 0;
+      for (var i = 0; i < len; i++) { var w = Math.random() * 2 - 1; last = (last + 0.04 * w) / 1.04; d[i] = last * 3; }
+      var src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+      var filt = AC.createBiquadFilter(); filt.type = "lowpass"; filt.frequency.value = 900;
+      frictionGain = AC.createGain(); frictionGain.gain.value = 0;
+      src.connect(filt); filt.connect(frictionGain); frictionGain.connect(masterGain);
+      src.start();
+    } catch (e) { AC = null; }
+    return AC;
+  }
+  function click(intensity) {
+    if (!audio()) return;
+    var t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
+    o.type = "triangle"; o.frequency.setValueAtTime(1900, t);
+    o.frequency.exponentialRampToValueAtTime(700, t + 0.07);
+    g.gain.setValueAtTime(Math.min(0.5, intensity / 500), t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    o.connect(g); g.connect(masterGain); o.start(t); o.stop(t + 0.13);
+  }
+  function chime(ok, big) {
+    if (!audio()) return;
+    var notes = big ? [523, 659, 784, 1046] : ok ? [660, 880] : [330, 262];
+    notes.forEach(function (f, i) {
+      var t = AC.currentTime + i * 0.13, o = AC.createOscillator(), g = AC.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+      o.connect(g); g.connect(masterGain); o.start(t); o.stop(t + 0.41);
+    });
+  }
+
+  /* ---- high-DPI canvas + cached static ice layer ---- */
+  var dpr = Math.min(3, window.devicePixelRatio || 1);
+  var iceLayer = document.createElement("canvas");
+  function buildIceLayer() {
+    iceLayer.width = RINK.W * dpr; iceLayer.height = RINK.H * dpr;
+    var c = iceLayer.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var g = c.createLinearGradient(0, 0, 0, RINK.H);
+    g.addColorStop(0, "#e8f4fd"); g.addColorStop(0.5, "#d3e9f9"); g.addColorStop(1, "#eaf6ff");
+    c.fillStyle = g; c.fillRect(0, 0, RINK.W, RINK.H);
+    c.fillStyle = "rgba(120,170,215,.20)";
+    for (var i = 0; i < 420; i++) {
+      c.beginPath();
+      c.arc(Math.random() * RINK.W, Math.random() * RINK.H, Math.random() * 1.8 + 0.4, 0, 7);
+      c.fill();
+    }
+    c.strokeStyle = "rgba(30,110,180,.35)"; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(RINK.houseX, 18); c.lineTo(RINK.houseX, RINK.H - 18); c.stroke();
+    // hog line (must cross) and back line
+    c.strokeStyle = "rgba(220,60,60,.55)"; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(14, RINK.hogY); c.lineTo(RINK.W - 14, RINK.hogY); c.stroke();
+    c.strokeStyle = "rgba(30,110,180,.5)"; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(14, RINK.backY); c.lineTo(RINK.W - 14, RINK.backY); c.stroke();
+    // tee line through house centre
+    c.strokeStyle = "rgba(30,110,180,.3)"; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(14, RINK.houseY); c.lineTo(RINK.W - 14, RINK.houseY); c.stroke();
+    [[RINK.houseR, "#2f7fd0"], [RINK.houseR * 0.66, "#ffffff"],
+     [RINK.houseR * 0.36, "#e53935"], [11, "#ffffff"]].forEach(function (r) {
+      c.beginPath(); c.arc(RINK.houseX, RINK.houseY, r[0], 0, 7);
+      c.fillStyle = r[1]; c.fill();
+      c.lineWidth = 1.2; c.strokeStyle = "rgba(20,60,100,.35)"; c.stroke();
+    });
+    c.fillStyle = "rgba(20,60,100,.5)";
+    c.beginPath(); c.roundRect(RINK.startX - 22, RINK.startY + 22, 44, 7, 3); c.fill();
+  }
+  function fit() {
+    canvas.width = RINK.W * dpr; canvas.height = RINK.H * dpr;
+    var used = 0;
+    ["hud", "msg", "controls", "help"].forEach(function (id) {
+      used += $(id).getBoundingClientRect().height + 8;
+    });
+    used += document.querySelector("header").getBoundingClientRect().height + 18;
+    var maxH = Math.max(360, window.innerHeight - used);
+    var maxW = Math.min(window.innerWidth - 16, 520);
+    var scale = Math.min(maxW / RINK.W, maxH / RINK.H);
+    canvas.style.width = (RINK.W * scale) + "px";
+    canvas.style.height = (RINK.H * scale) + "px";
+  }
+  window.addEventListener("resize", function () { fit(); });
+
+  function throwsTotal() { return stonesPerEnd() * 2; }
+  function firstThrower() { return hammer === "you" ? "ai" : "you"; }
+  function currentTeam() {
+    if (mode === "challenge") return "you";
+    var first = firstThrower();
+    return throwIndex % 2 === 0 ? first : (first === "you" ? "ai" : "you");
+  }
+  function stonesLeft(team) {
+    if (mode === "challenge") return team === "you" ? 1 : 0;
+    var thrown = stones.filter(function (s) { return s.team === team && s.thrown; }).length;
+    return stonesPerEnd() - thrown;
+  }
+  function placeThrowStone() {
+    var s = makeStone(RINK.startX, RINK.startY, currentTeam());
+    stones.push(s); return s;
+  }
+  function liveStone() { return stones[stones.length - 1]; }
+  function setMsg(t) { $("msg").textContent = t; }
+  function turnMessage() {
+    if (mode === "match" && throwIndex === throwsTotal() - 1) return T[lang].lastStone;
+    if (currentTeam() === "ai") return T[lang].aiTurn;
+    if (tutorialStep < 3) return T[lang].teach[tutorialStep];
+    return T[lang].yourTurn;
+  }
+
+  function setupEnd() {
+    cancelPending();
+    stones = []; throwIndex = 0; phase = "aim"; aim = null; lastThrowInfo = "";
+    placeThrowStone(); updateHud();
+    setMsg(turnMessage());
+    if (currentTeam() === "ai") aiThrowSoon();
+  }
+  function setupChallenge() {
+    cancelPending();
+    var ch = CHALLENGES[challengeIdx];
+    stones = ch.stones.map(function (p) {
+      var s = makeStone(p[1], p[2], p[0]); s.thrown = true; return s;
+    });
+    phase = "aim"; aim = null; lastThrowInfo = "";
+    placeThrowStone(); updateHud();
+    setMsg(T[lang].challenge(challengeIdx + 1, ch.name[lang === "zh" ? 1 : 0]) +
+           " — " + ch.desc[lang === "zh" ? 1 : 0] +
+           (stars[challengeIdx] ? "  " + "⭐".repeat(stars[challengeIdx]) : ""));
+  }
+  function launch(angle, power, spinVal) {
+    var s = liveStone();
+    s.vx = Math.sin(angle) * power; s.vy = -Math.cos(angle) * power;
+    s.spin = spinVal; s.thrown = true;
+    phase = "sliding"; aim = null; sweepEnergy = 0; touchedThisThrow = false;
+    $("powerWrap").style.display = "none";
+    if (s.team === "you" && tutorialStep < 3) {
+      tutorialStep++; store.set("tutorial", tutorialStep);
+    }
+    audio();
+  }
+  function aiThrowSoon() {
+    phase = "aiWait";
+    schedule(function () {
+      if (phase !== "aiWait" || mode !== "match") return;
+      var shot = aiChooseShot(stones.filter(function (s) { return s.thrown; }), difficulty,
+        Math.random, { hammer: hammer === "ai", protect: score.ai > score.you });
+      launch(shot.angle, shot.power, shot.spin);
+    }, 850);
+  }
+  function allStopped() { return stones.every(function (s) { return speedOf(s) === 0; }); }
+
+  function describeThrow(s) {
+    if (s.out) return T[lang].out;
+    var d = distToHouse(s);
+    var cm = Math.round(d * 1.4); // playful scale: px -> cm
+    var note = d <= 20 ? T[lang].perfect :
+      s.y < RINK.houseY - 26 ? T[lang].heavy :
+      s.y > RINK.houseY + 46 ? T[lang].light : "";
+    return T[lang].dist(cm + "cm") + (note ? " · " + note : "");
+  }
+  function afterSlide() {
+    if (frictionGain) frictionGain.gain.setTargetAtTime(0, AC.currentTime, 0.05);
+    var thrown = liveStone();
+    var removedShort = applyHogRule(thrown, touchedThisThrow);
+    lastThrowInfo = removedShort ? T[lang].tooShort : describeThrow(thrown);
+    if (mode === "challenge") {
+      var ch = CHALLENGES[challengeIdx];
+      var ok = challengePassed(ch, stones);
+      var earned = ok ? challengeStars(ch, stones) : 0;
+      if (ok) {
+        stars[challengeIdx] = Math.max(stars[challengeIdx] || 0, earned);
+        store.set("stars", stars);
+      }
+      chime(ok, earned === 3);
+      phase = "endPause"; updateHud();
+      if (ok && challengeIdx >= 9) { setMsg(T[lang].allDone); phase = "over"; return; }
+      setMsg((ok ? T[lang].passed(earned) : T[lang].failed) + "  " + lastThrowInfo);
+      schedule(function () { if (ok) challengeIdx++; setupChallenge(); }, 1500);
+      return;
+    }
+    throwIndex++;
+    var provisional = scoreEnd(stones);
+    if (throwIndex >= throwsTotal()) {
+      score.you += provisional.you; score.ai += provisional.ai;
+      // scoring team hands the hammer over; blank end keeps it
+      if (provisional.winner) hammer = provisional.winner === "you" ? "ai" : "you";
+      phase = "endPause"; updateHud();
+      if (endNum >= endsTotal()) {
+        var won = score.you > score.ai;
+        chime(won, true);
+        if (won) celebrate();
+        setMsg(score.you > score.ai ? T[lang].win :
+               score.you < score.ai ? T[lang].lose : T[lang].draw);
+        phase = "over";
+      } else {
+        chime(provisional.you >= provisional.ai, provisional.you >= 2);
+        setMsg(T[lang].endScore(provisional.you, provisional.ai) + "  " + lastThrowInfo);
+        schedule(function () { endNum++; setupEnd(); }, 2100);
+      }
+      return;
+    }
+    placeThrowStone(); phase = "aim"; updateHud();
+    var lead = T[lang].leading(provisional.winner,
+      provisional.winner ? provisional[provisional.winner] : 0);
+    setMsg(lastThrowInfo + " · " + lead + " — " + turnMessage());
+    if (currentTeam() === "ai") aiThrowSoon();
+  }
+  function celebrate() {
+    for (var i = 0; i < 90; i++) {
+      particles.push({ x: RINK.houseX + (Math.random() - .5) * 220,
+        y: RINK.houseY + (Math.random() - .5) * 120,
+        vx: (Math.random() - .5) * 190, vy: -Math.random() * 170 - 30,
+        life: 1.1 + Math.random() * 0.5, confetti: true });
+    }
+  }
+
+  /* ---- fixed-timestep physics loop ---- */
+  var lastT = performance.now(), accumulator = 0;
+  function physicsStep(h) {
+    var maxImpact = 0;
+    stones.forEach(function (s) {
+      if (!s.out) stepStone(s, h, sweeping && s === liveStone() && s.team === "you");
+    });
+    for (var i = 0; i < stones.length; i++)
+      for (var j = i + 1; j < stones.length; j++) {
+        var imp = collide(stones[i], stones[j]);
+        if (imp > 0) {
+          maxImpact = Math.max(maxImpact, imp);
+          if (stones[i] === liveStone() || stones[j] === liveStone()) touchedThisThrow = true;
+        }
+      }
+    return maxImpact;
+  }
+  function frame(now) {
+    var dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+    // out stones fade away
+    stones.forEach(function (s) { if (s.out && s.fade > 0) s.fade = Math.max(0, s.fade - dt * 1.4); });
+    particles.forEach(function (p) {
+      p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.confetti) p.vy += 260 * dt;
+    });
+    particles = particles.filter(function (p) { return p.life > 0; });
+    if (shake > 0.2) shake *= Math.pow(0.02, dt); else shake = 0;
+
+    if (phase === "sliding") {
+      var lastStoneSlowmo = mode === "match" && throwIndex === throwsTotal() - 1;
+      accumulator += dt * (lastStoneSlowmo ? 0.6 : 1);
+      var maxImpact = 0, guard = 0;
+      while (accumulator >= PHYS.step && guard++ < 40) {
+        maxImpact = Math.max(maxImpact, physicsStep(PHYS.step));
+        accumulator -= PHYS.step;
+      }
+      if (maxImpact > 25) { click(maxImpact); shake = Math.min(5, maxImpact / 90); spawnSparks(maxImpact); }
+      var ls = liveStone(), sp = speedOf(ls);
+      sweepEnergy = Math.max(0, sweepEnergy - dt * 2.4);
+      sweeping = ls.team === "you" && (sweepEnergy > 0.25 || spaceHeld || sweepBtnHeld);
+      if (frictionGain && AC) {
+        frictionGain.gain.setTargetAtTime(
+          Math.min(0.16, sp / 2600) * (sweeping ? 1.5 : 1), AC.currentTime, 0.03);
+      }
+      if (allStopped()) { accumulator = 0; afterSlide(); }
+    } else {
+      accumulator = 0; sweeping = false;
+    }
+    draw();
+    requestAnimationFrame(frame);
+  }
+  function spawnSparks(intensity) {
+    var s = liveStone();
+    for (var i = 0; i < Math.min(16, intensity / 18); i++) {
+      particles.push({ x: s.x, y: s.y, vx: (Math.random() - .5) * 170,
+                       vy: (Math.random() - .5) * 170, life: 0.45 });
+    }
+  }
+
+  /* ---- drawing ---- */
+  function drawStone(s, counting) {
+    if (s.out && s.fade <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = s.out ? s.fade : 1;
+    if (counting) {
+      ctx.beginPath(); ctx.arc(s.x, s.y, RINK.stoneR + 6 + Math.sin(performance.now() / 220) * 1.6, 0, 7);
+      ctx.strokeStyle = "rgba(255,180,0,.95)"; ctx.lineWidth = 3.5; ctx.stroke();
+    }
+    ctx.beginPath(); ctx.ellipse(s.x + 3, s.y + 5, RINK.stoneR, RINK.stoneR * 0.92, 0, 0, 7);
+    ctx.fillStyle = "rgba(20,50,80,.28)"; ctx.fill();
+    var g = ctx.createRadialGradient(s.x - 5, s.y - 6, 3, s.x, s.y, RINK.stoneR);
+    g.addColorStop(0, "#ffffff"); g.addColorStop(0.55, "#cfd8dc"); g.addColorStop(1, "#78909c");
+    ctx.beginPath(); ctx.arc(s.x, s.y, RINK.stoneR, 0, 7); ctx.fillStyle = g; ctx.fill();
+    ctx.lineWidth = 1.4; ctx.strokeStyle = "rgba(38,60,80,.55)"; ctx.stroke();
+    ctx.beginPath(); ctx.arc(s.x, s.y, RINK.stoneR * 0.66, 0, 7);
+    ctx.fillStyle = s.team === "you" ? "#ffd23f" : "#ff5252"; ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,.25)"; ctx.stroke();
+    ctx.translate(s.x, s.y); ctx.rotate(s.rot || 0);
+    ctx.fillStyle = s.team === "you" ? "#8a6400" : "#7f1010";
+    ctx.beginPath(); ctx.roundRect(-8, -3.2, 16, 6.4, 3); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, 3.4, 0, 7); ctx.fillStyle = "#eceff1"; ctx.fill();
+    ctx.restore();
+  }
+  function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.save();
+    if (shake > 0.2) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+    ctx.drawImage(iceLayer, 0, 0, RINK.W, RINK.H);
+
+    // tutorial arrow on the very first throw
+    if (phase === "aim" && currentTeam() === "you" && tutorialStep === 0 && !aim) {
+      var bob = Math.sin(performance.now() / 280) * 7;
+      ctx.save();
+      ctx.strokeStyle = "rgba(230,120,20,.95)"; ctx.fillStyle = "rgba(230,120,20,.95)";
+      ctx.lineWidth = 4; ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(RINK.startX, RINK.startY + 34 + bob);
+      ctx.lineTo(RINK.startX, RINK.startY + 74 + bob);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(RINK.startX - 9, RINK.startY + 62 + bob);
+      ctx.lineTo(RINK.startX + 9, RINK.startY + 62 + bob);
+      ctx.lineTo(RINK.startX, RINK.startY + 82 + bob);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    // aim guide: same fixed-step physics, fading out (direction, not the answer)
+    if (phase === "aim" && aim && currentTeam() === "you") {
+      var s = liveStone();
+      var sim = makeStone(s.x, s.y, "you");
+      sim.vx = Math.sin(aim.angle) * aim.power; sim.vy = -Math.cos(aim.angle) * aim.power;
+      sim.spin = spin; sim.thrown = true;
+      var pts = [[s.x, s.y]];
+      for (var i = 0; i < 1400 && speedOf(sim) > 0 && !sim.out; i++) {
+        stepStone(sim, PHYS.step, false);
+        if (i % 9 === 0) pts.push([sim.x, sim.y]);
+      }
+      pts.push([sim.x, sim.y]);
+      ctx.save(); ctx.lineCap = "round";
+      for (var p = 1; p < pts.length; p++) {
+        var frac = p / pts.length;
+        var alpha = frac < 0.55 ? 0.9 : 0.9 * (1 - (frac - 0.55) / 0.45) + 0.08;
+        ctx.strokeStyle = "rgba(230,120,20," + alpha.toFixed(2) + ")";
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(pts[p - 1][0], pts[p - 1][1]);
+        ctx.lineTo(pts[p][0], pts[p][1]); ctx.stroke();
+      }
+      // fuzzy landing zone, not a precise point
+      ctx.beginPath(); ctx.arc(sim.x, sim.y, RINK.stoneR + 9, 0, 7);
+      ctx.fillStyle = "rgba(230,120,20,.14)"; ctx.fill();
+      ctx.strokeStyle = "rgba(230,120,20,.4)"; ctx.lineWidth = 2;
+      ctx.setLineDash([5, 6]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.restore();
+    }
+    if (phase === "sliding" && sweeping) {
+      var ls = liveStone(), t = performance.now() / 45;
+      ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 3; ctx.lineCap = "round";
+      for (var b = -1; b <= 1; b++) {
+        var bx = ls.x + Math.sin(t + b) * 26;
+        ctx.beginPath(); ctx.moveTo(bx - 12, ls.y - 26 + b * 7);
+        ctx.lineTo(bx + 12, ls.y - 18 + b * 7); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    var counting = (phase !== "sliding") ? countingStones(stones) : [];
+    stones.forEach(function (st) { drawStone(st, counting.indexOf(st) >= 0); });
+    particles.forEach(function (p) {
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.confetti ? 3 : 2.2, 0, 7);
+      ctx.fillStyle = p.confetti
+        ? "hsla(" + (Math.random() * 360) + ",85%,60%," + Math.min(1, p.life) + ")"
+        : "rgba(255,255,255," + Math.max(0, p.life * 1.6) + ")";
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  /* ---- input ---- */
+  function toGame(ev) {
+    var r = canvas.getBoundingClientRect();
+    return { x: (ev.clientX - r.left) / r.width * RINK.W,
+             y: (ev.clientY - r.top) / r.height * RINK.H };
+  }
+  var dragging = false;
+  canvas.addEventListener("pointerdown", function (ev) {
+    audio();
+    var p = toGame(ev); lastPointerX = p.x; lastSweepDir = 0;
+    if (phase === "aim" && currentTeam() === "you") {
+      dragging = true;
+      try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
+    }
+  });
+  canvas.addEventListener("pointermove", function (ev) {
+    var p = toGame(ev);
+    if (phase === "sliding" && liveStone().team === "you" && lastPointerX !== null) {
+      // sweeping = fast side-to-side reversals, not one-way swipes
+      var dx = p.x - lastPointerX, dir = Math.sign(dx);
+      if (dir !== 0 && lastSweepDir !== 0 && dir !== lastSweepDir) {
+        sweepEnergy = Math.min(1.4, sweepEnergy + 0.55);
+      } else if (dir !== 0 && Math.abs(dx) > 3) {
+        sweepEnergy = Math.min(1.4, sweepEnergy + Math.abs(dx) / 130);
+      }
+      if (dir !== 0) lastSweepDir = dir;
+    }
+    lastPointerX = p.x;
+    if (!dragging || phase !== "aim") return;
+    var s = liveStone();
+    var dx2 = s.x - p.x, dy2 = s.y - p.y;
+    var pull = Math.hypot(dx2, dy2);
+    if (pull < 12) { aim = null; $("powerWrap").style.display = "none"; return; }
+    var angle = Math.max(-0.62, Math.min(0.62, Math.atan2(dx2, dy2)));
+    var power = Math.min(PHYS.maxPower, pull * 2.35);
+    aim = { angle: angle, power: power };
+    $("powerWrap").style.display = "block";
+    $("powerFill").style.height = (power / PHYS.maxPower * 100) + "%";
+  });
+  function endDrag() {
+    if (!dragging) return;
+    dragging = false;
+    if (phase === "aim" && aim && aim.power > 90) launch(aim.angle, aim.power, spin);
+    else { aim = null; $("powerWrap").style.display = "none"; }
+  }
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+
+  var spaceHeld = false, sweepBtnHeld = false;
+  window.addEventListener("keydown", function (ev) {
+    if (ev.code === "Space") { spaceHeld = true; ev.preventDefault(); }
+    if (ev.key === "a" || ev.key === "A" || ev.key === "ArrowLeft") setSpin(spin - 0.25);
+    if (ev.key === "d" || ev.key === "D" || ev.key === "ArrowRight") setSpin(spin + 0.25);
+    if (ev.key === "m" || ev.key === "M") toggleMute();
+  });
+  window.addEventListener("keyup", function (ev) {
+    if (ev.code === "Space") spaceHeld = false;
+  });
+  var btnSweep = $("btnSweep");
+  btnSweep.addEventListener("pointerdown", function () { sweepBtnHeld = true; audio(); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(function (e) {
+    btnSweep.addEventListener(e, function () { sweepBtnHeld = false; });
+  });
+
+  function setSpin(v) {
+    spin = Math.max(-1, Math.min(1, Math.round(v * 4) / 4));
+    $("spinDot").style.left = (37 + spin * 36) + "px";
+  }
+  $("spinL").addEventListener("click", function () { setSpin(spin - 0.25); });
+  $("spinR").addEventListener("click", function () { setSpin(spin + 0.25); });
+  function toggleMute() {
+    muted = !muted; store.set("muted", muted);
+    $("btnMute").textContent = muted ? "🔇" : "🔊";
+    if (masterGain && AC) masterGain.gain.setTargetAtTime(muted ? 0 : 1, AC.currentTime, 0.02);
+  }
+  $("btnMute").addEventListener("click", toggleMute);
+
+  /* ---- HUD / controls ---- */
+  function totalStars() { return stars.reduce(function (a, b) { return a + (b || 0); }, 0); }
+  function updateHud() {
+    $("scoreYou").textContent = score.you;
+    $("scoreAi").textContent = score.ai;
+    $("hammerYou").textContent = hammer === "you" ? "🔨" : "";
+    $("hammerAi").textContent = hammer === "ai" ? "🔨" : "";
+    document.querySelector("[data-i18n=you]").textContent = T[lang].you;
+    $("endPill").textContent = mode === "match" ? T[lang].end(endNum, endsTotal())
+      : T[lang].challenge(challengeIdx + 1, CHALLENGES[challengeIdx].name[lang === "zh" ? 1 : 0]);
+    $("stonesPill").innerHTML =
+      '<span class="dot you"></span>' + "🥌".repeat(Math.max(0, stonesLeft("you"))) +
+      ' &nbsp;<span class="dot ai"></span>' + "🥌".repeat(Math.max(0, stonesLeft("ai")));
+    $("starsPill").textContent = "⭐ " + totalStars() + "/30";
+    $("btnMatch").textContent = T[lang].match;
+    $("btnChallenge").textContent = T[lang].challengeBtn;
+    $("btnSweep").textContent = T[lang].sweep;
+    $("btnRestart").textContent = T[lang].restart;
+    $("btnMatch").classList.toggle("active", mode === "match");
+    $("btnChallenge").classList.toggle("active", mode === "challenge");
+    $("btnMute").textContent = muted ? "🔇" : "🔊";
+    $("help").textContent = T[lang].help;
+  }
+  function restart() {
+    cancelPending();
+    score = { you: 0, ai: 0 }; endNum = 1; hammer = "you";
+    if (mode === "match") setupEnd();
+    else {
+      challengeIdx = 0;
+      while (challengeIdx < 9 && (stars[challengeIdx] || 0) > 0) challengeIdx++;
+      setupChallenge();
+    }
+    fit();
+  }
+  $("btnMatch").addEventListener("click", function () { mode = "match"; restart(); });
+  $("btnChallenge").addEventListener("click", function () { mode = "challenge"; restart(); });
+  $("btnRestart").addEventListener("click", restart);
+  $("selDiff").value = difficulty;
+  $("selLength").value = matchLength;
+  $("selDiff").addEventListener("change", function () {
+    difficulty = this.value; store.set("diff", difficulty);
+  });
+  $("selLength").addEventListener("change", function () {
+    matchLength = this.value; store.set("length", matchLength);
+    if (mode === "match") restart();
+  });
+  $("btnLang").textContent = lang === "en" ? "中文" : "EN";
+  $("btnLang").addEventListener("click", function () {
+    lang = lang === "en" ? "zh" : "en";
+    store.set("lang", lang);
+    this.textContent = lang === "en" ? "中文" : "EN";
+    updateHud(); fit();
+    if (mode === "challenge" && phase === "aim") setupChallenge();
+    else if (phase === "aim") setMsg(turnMessage());
+  });
+
+  buildIceLayer();
+  setSpin(0);
+  restart();
+  fit();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
